@@ -26,6 +26,7 @@ export default function Drawings() {
     const [open, setOpen] = useState(false);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState('');
+    const [confirmDeleteId, setConfirmDeleteId] = useState(null);
     const [form, setForm] = useState({ partner_id: '', amount: '', date: localDateString(new Date()), note: '' });
     const load = useCallback(async () => {
         const [drawingsResult, partnersResult, salesResult] = await Promise.all([
@@ -96,13 +97,12 @@ export default function Drawings() {
         await load();
     }
     async function removeDrawing(drawing) {
-        if (!confirm(`Delete this payout of ${currency(Number(drawing.amount))}?`))
-            return;
         const { error: deleteError } = await supabase.from('partner_drawings').delete().eq('id', drawing.id);
         if (deleteError) {
             setError(deleteError.message);
             return;
         }
+        setConfirmDeleteId(null);
         await load();
     }
     if (loading) {
@@ -218,9 +218,16 @@ export default function Drawings() {
                       <td className="px-2 py-3 text-[#aaa69f]">{drawing.note || '—'}</td>
                       <td className="whitespace-nowrap px-2 py-3 text-right font-medium text-[#eae5de]">{currency(Number(drawing.amount))}</td>
                       <td className="px-2 py-3 text-right">
-                        <button type="button" aria-label="Delete payout" onClick={() => void removeDrawing(drawing)} className="rounded p-1 text-[#8c8c92] transition hover:bg-white/5 hover:text-[#ee665c]">
-                          <Trash2 className="h-4 w-4"/>
-                        </button>
+                        {confirmDeleteId === drawing.id ? (
+                          <div className="flex items-center justify-end gap-1">
+                            <button type="button" onClick={() => void removeDrawing(drawing)} className="rounded px-2 py-1 text-[10px] font-semibold text-[#ee665c] hover:bg-white/5">Delete</button>
+                            <button type="button" onClick={() => setConfirmDeleteId(null)} className="rounded px-2 py-1 text-[10px] text-[#9ca9bc] hover:bg-white/5">Cancel</button>
+                          </div>
+                        ) : (
+                          <button type="button" aria-label="Delete payout" onClick={() => setConfirmDeleteId(drawing.id)} className="rounded p-1 text-[#8c8c92] transition hover:bg-white/5 hover:text-[#ee665c]">
+                            <Trash2 className="h-4 w-4"/>
+                          </button>
+                        )}
                       </td>
                     </tr>))}
                   {drawings.length === 0 && (<tr><td colSpan={5} className="py-10 text-center text-sm text-[#9ca9bc]">No payouts recorded yet.</td></tr>)}

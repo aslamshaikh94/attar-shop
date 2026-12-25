@@ -3,7 +3,24 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createClient } from '@/lib/supabase/browser';
 import Layout from '@/components/Layout';
 import ExpenseDialog from '@/components/ExpenseDialog';
-import { AlertCircle, Plus, Trash2 } from 'lucide-react';
+import { AlertCircle, Plus, Search, Trash2 } from 'lucide-react';
+
+const DATE_FILTERS = ['Today', 'This Week', 'This Month', 'All'];
+
+function getDateRange(filter) {
+  const now = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  const fmt = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  if (filter === 'Today') { const t = fmt(now); return [t, t]; }
+  if (filter === 'This Week') {
+    const start = new Date(now); start.setDate(now.getDate() - now.getDay());
+    return [fmt(start), fmt(now)];
+  }
+  if (filter === 'This Month') {
+    return [`${now.getFullYear()}-${pad(now.getMonth() + 1)}-01`, fmt(now)];
+  }
+  return [null, null];
+}
 function currency(value) {
     return `₹${value.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 }
@@ -43,7 +60,11 @@ export default function Expenses() {
         window.addEventListener('ledger:data-changed', refresh);
         return () => window.removeEventListener('ledger:data-changed', refresh);
     }, [load]);
-    const periodExpenses = expenses;
+    const [dateFilter, setDateFilter] = useState('All');
+    const [search, setSearch] = useState('');
+    const [start, end] = getDateRange(dateFilter);
+    const periodExpenses = (start ? expenses.filter((e) => e.date >= start && e.date <= end) : expenses)
+      .filter((e) => `${e.category || ''} ${e.note || ''} ${e.title || ''}`.toLowerCase().includes(search.toLowerCase()));
     const totalExpenses = periodExpenses.reduce((sum, expense) => sum + Number(expense.amount), 0);
     const totalsByCategory = periodExpenses.reduce((totals, expense) => {
         const category = expense.category?.trim() || 'Uncategorized';
@@ -76,6 +97,23 @@ export default function Expenses() {
           <button type="button" onClick={() => setOpen(true)} className="inline-flex items-center gap-2 rounded-xl bg-[#d4b063] px-4 py-2.5 text-sm font-semibold text-[#101018] transition hover:brightness-110">
             <Plus className="h-4 w-4"/> Add expense
           </button>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap gap-2">
+            {DATE_FILTERS.map((f) => (
+              <button key={f} type="button" onClick={() => setDateFilter(f)}
+                className={`rounded-full border px-3.5 py-1.5 text-xs transition ${
+                  dateFilter === f
+                    ? 'border-[#d4b063] bg-[#d4b063] font-semibold text-[#15120a]'
+                    : 'border-[#30313b] bg-[#111218] text-[#aaa6a0] hover:border-[#d4b063]/50 hover:text-[#f4f0ea]'
+                }`}>{f}</button>
+            ))}
+          </div>
+          <label className="flex items-center gap-2 rounded-xl border border-[#2b3040] bg-[#14151c] px-3 py-2 text-[#8f929d]">
+            <Search className="h-4 w-4 shrink-0"/>
+            <input aria-label="Search expenses" className="w-40 bg-transparent text-sm text-[#f4f0ea] outline-none placeholder:text-[#8f929d]" placeholder="Search…" value={search} onChange={(e) => setSearch(e.target.value)}/>
+          </label>
         </div>
 
         <div className="flex items-center gap-3 rounded-2xl border border-[#644013] bg-[#21170e] px-4 py-3 text-sm text-[#e2c59d]">

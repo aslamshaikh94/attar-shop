@@ -10,7 +10,6 @@ const FILTERS = ['All', 'Attar', 'Perfume', 'Oud Oil', 'Bakhoor', 'Other'];
 const EMPTY_FORM = {
     name: '',
     type: 'Attar',
-    category: '',
     buying_price: '',
     selling_price: '',
     stock_qty: '0',
@@ -30,6 +29,7 @@ export default function Products() {
     const [search, setSearch] = useState('');
     const [error, setError] = useState('');
     const [saving, setSaving] = useState(false);
+    const [confirmDeleteId, setConfirmDeleteId] = useState(null);
     const [saleProductId, setSaleProductId] = useState();
     const [purchaseProductId, setPurchaseProductId] = useState();
     const [saleOpen, setSaleOpen] = useState(false);
@@ -107,13 +107,12 @@ export default function Products() {
         await load();
     }
     async function remove(product) {
-        if (!confirm(`Delete ${product.name}?`))
-            return;
         const { error: deleteError } = await supabase.from('products').delete().eq('id', product.id);
         if (deleteError) {
             setError(deleteError.message);
             return;
         }
+        setConfirmDeleteId(null);
         await load();
     }
     if (loading) {
@@ -187,7 +186,7 @@ export default function Products() {
                     <div className="min-w-0">
                       <div className="text-[10px] uppercase tracking-[0.2em] text-[#c39d37]">{product.type}</div>
                       <h2 className="mt-1 truncate text-lg text-[#f2eee7]">{product.name}</h2>
-                      <div className="text-xs text-[#9699a2]">{product.unit}</div>
+                      <div className="text-xs text-[#9699a2]">{product.unit}ml</div>
                     </div>
                     <div className="shrink-0 text-right">
                       <div className={`text-2xl font-semibold leading-none ${lowStock ? 'text-[#ee665c]' : 'text-[#f1eee9]'}`}>
@@ -234,25 +233,31 @@ export default function Products() {
                     <button type="button" aria-label={`Edit ${product.name}`} onClick={() => startEdit(product)} className="rounded-lg p-2 text-[#b2b0ac] transition hover:bg-white/5 hover:text-[#d4b063]">
                       <Edit3 className="h-4 w-4"/>
                     </button>
-                    <button type="button" aria-label={`Delete ${product.name}`} onClick={() => void remove(product)} className="rounded-lg p-2 text-[#888991] transition hover:bg-white/5 hover:text-[#ee665c]">
-                      <Trash2 className="h-4 w-4"/>
-                    </button>
+                    {confirmDeleteId === product.id ? (
+                      <div className="flex items-center gap-1">
+                        <button type="button" onClick={() => void remove(product)} className="rounded px-2 py-1 text-[10px] font-semibold text-[#ee665c] hover:bg-white/5">Delete</button>
+                        <button type="button" onClick={() => setConfirmDeleteId(null)} className="rounded px-2 py-1 text-[10px] text-[#9ca9bc] hover:bg-white/5">Cancel</button>
+                      </div>
+                    ) : (
+                      <button type="button" aria-label={`Delete ${product.name}`} onClick={() => setConfirmDeleteId(product.id)} className="rounded-lg p-2 text-[#888991] transition hover:bg-white/5 hover:text-[#ee665c]">
+                        <Trash2 className="h-4 w-4"/>
+                      </button>
+                    )}
                   </div>
                 </article>);
             })}
           </div>) : (<section className="rounded-2xl border border-[#242833] bg-[#111318] p-4 sm:p-5">
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[900px] border-collapse text-left">
+              <table className="w-full min-w-[800px] border-collapse text-left">
                 <thead>
                   <tr className="border-b border-[#252832] text-[11px] text-[#d6d0c7]">
                     <th className="px-2 py-3 font-medium">Product</th>
                     <th className="px-2 py-3 font-medium">Type</th>
-                    <th className="px-2 py-3 font-medium">Category</th>
+                    <th className="px-2 py-3 font-medium">Size (ml)</th>
                     <th className="px-2 py-3 text-right font-medium">Cost</th>
                     <th className="px-2 py-3 text-right font-medium">Sell</th>
                     <th className="px-2 py-3 text-right font-medium">Margin</th>
                     <th className="px-2 py-3 text-right font-medium">Stock</th>
-                    <th className="px-2 py-3 font-medium">Unit</th>
                     <th className="px-2 py-3 font-medium">Actions</th>
                   </tr>
                 </thead>
@@ -265,14 +270,13 @@ export default function Products() {
                 return (<tr key={product.id} className="border-b border-[#20232b] text-sm last:border-0 hover:bg-white/[0.02]">
                         <td className="px-2 py-3 text-[#eeeae4]">{product.name}</td>
                         <td className="px-2 py-3 text-[#bbb7b1]">{product.type}</td>
-                        <td className="px-2 py-3 text-[#bbb7b1]">{product.category || '—'}</td>
+                        <td className="px-2 py-3 text-[#bbb7b1]">{product.unit}ml</td>
                         <td className="whitespace-nowrap px-2 py-3 text-right text-[#c9c4bd]">{currency(cost)}</td>
                         <td className="whitespace-nowrap px-2 py-3 text-right text-[#c9c4bd]">{currency(selling)}</td>
                         <td className={`whitespace-nowrap px-2 py-3 text-right font-medium ${selling - cost >= 0 ? 'text-[#19c875]' : 'text-[#ee665c]'}`}>
                           {currency(selling - cost)}
                         </td>
                         <td className={`px-2 py-3 text-right font-semibold ${lowStock ? 'text-[#ee665c]' : 'text-[#f1eee9]'}`}>{stock}</td>
-                        <td className="px-2 py-3 text-[#bbb7b1]">{product.unit}</td>
                         <td className="px-2 py-3">
                           <div className="flex items-center gap-1">
                             <button type="button" disabled={stock <= 0} onClick={() => {
@@ -290,9 +294,16 @@ export default function Products() {
                             <button type="button" onClick={() => startEdit(product)} className="rounded p-1.5 text-[#b2b0ac] transition hover:bg-white/5 hover:text-[#d4b063]" aria-label={`Edit ${product.name}`}>
                               <Edit3 className="h-4 w-4"/>
                             </button>
-                            <button type="button" onClick={() => void remove(product)} className="rounded p-1.5 text-[#888991] transition hover:bg-white/5 hover:text-[#ee665c]" aria-label={`Delete ${product.name}`}>
-                              <Trash2 className="h-4 w-4"/>
-                            </button>
+                            {confirmDeleteId === product.id ? (
+                              <div className="flex items-center gap-1">
+                                <button type="button" onClick={() => void remove(product)} className="rounded px-2 py-1 text-[10px] font-semibold text-[#ee665c] hover:bg-white/5">Delete</button>
+                                <button type="button" onClick={() => setConfirmDeleteId(null)} className="rounded px-2 py-1 text-[10px] text-[#9ca9bc] hover:bg-white/5">Cancel</button>
+                              </div>
+                            ) : (
+                              <button type="button" onClick={() => setConfirmDeleteId(product.id)} className="rounded p-1.5 text-[#888991] transition hover:bg-white/5 hover:text-[#ee665c]" aria-label={`Delete ${product.name}`}>
+                                <Trash2 className="h-4 w-4"/>
+                              </button>
+                            )}
                           </div>
                         </td>
                       </tr>);
@@ -303,59 +314,91 @@ export default function Products() {
           </section>)}
       </div>
 
-      {open && (<div className="fixed inset-0 z-[70] flex items-start justify-center overflow-y-auto p-3 sm:items-center sm:p-4">
-          <button type="button" aria-label="Close product form" className="fixed inset-0 bg-black/65 backdrop-blur-sm" onClick={() => setOpen(false)}/>
-        <section role="dialog" aria-modal="true" className="relative z-10 my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-lg overflow-y-auto rounded-2xl border border-[#28282f] bg-[#121318] p-4 shadow-2xl sm:max-h-[calc(100dvh-2rem)] sm:p-6">
-            <h2 className="text-2xl font-semibold text-[#f4efe7]">{editing ? 'Edit product' : 'Add product'}</h2>
-            <form onSubmit={save} className="mt-5 space-y-4">
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <label className={labelClassName}>Name</label>
-                  <input className={inputClassName} value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} required/>
+      {open && (
+        <div className="fixed inset-0 z-[70] flex items-start justify-center overflow-y-auto p-3 sm:items-center sm:p-4">
+          <button type="button" aria-label="Close product form" className="fixed inset-0 bg-black/65 backdrop-blur-sm" onClick={() => setOpen(false)} />
+          <section role="dialog" aria-modal="true" className="relative z-10 my-auto w-full max-w-lg overflow-y-auto rounded-2xl border border-[#28282f] bg-[#121318] shadow-2xl">
+            <div className="p-5 sm:p-6">
+              <h2 className="text-2xl font-semibold text-[#f4efe7]">{editing ? 'Edit product' : 'Add product'}</h2>
+              <p className="mt-1 text-sm text-[#a9a39a]">{editing ? 'Update the product details below.' : 'Fill in the details to add a new product.'}</p>
+
+              <form onSubmit={save} className="mt-5 space-y-4">
+
+                {/* Row 1: Name + Type + Size */}
+                <div className="grid grid-cols-[1fr_auto_auto] gap-3">
+                  <div>
+                    <label className={labelClassName}>Name</label>
+                    <input
+                      className={inputClassName}
+                      placeholder="e.g. Oud Al Shams"
+                      value={form.name}
+                      onChange={(e) => setForm({ ...form, name: e.target.value })}
+                      required
+                    />
+                  </div>
+                  <div className="w-[120px]">
+                    <label className={labelClassName}>Type</label>
+                    <select className={inputClassName} value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })}>
+                      {['Attar', 'Perfume', 'Oud Oil', 'Bakhoor', 'Other'].map((t) => <option key={t}>{t}</option>)}
+                    </select>
+                  </div>
+                  <div className="w-[90px]">
+                    <label className={labelClassName}>Size (ml)</label>
+                    <input
+                      className={inputClassName}
+                      placeholder="e.g. 50"
+                      value={form.unit}
+                      onChange={(e) => setForm({ ...form, unit: e.target.value })}
+                      required
+                    />
+                  </div>
                 </div>
-                <div>
-                  <label className={labelClassName}>Type</label>
-                  <select className={inputClassName} value={form.type} onChange={(event) => setForm({ ...form, type: event.target.value })}>
-                    {['Attar', 'Perfume', 'Oud Oil', 'Bakhoor', 'Other'].map((type) => <option key={type}>{type}</option>)}
-                  </select>
+
+                {/* Row 3: Buying price + Selling price */}
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className={labelClassName}>Buying price per unit (₹)</label>
+                    <input type="number" min="0" step="0.01" className={inputClassName} placeholder="0.00" value={form.buying_price} onChange={(e) => setForm({ ...form, buying_price: e.target.value })} required />
+                  </div>
+                  <div>
+                    <label className={labelClassName}>Selling price per unit (₹)</label>
+                    <input type="number" min="0" step="0.01" className={inputClassName} placeholder="0.00" value={form.selling_price} onChange={(e) => setForm({ ...form, selling_price: e.target.value })} required />
+                  </div>
                 </div>
-              </div>
-              <div>
-                <label className={labelClassName}>Category / size</label>
-                <input className={inputClassName} value={form.category} onChange={(event) => setForm({ ...form, category: event.target.value })}/>
-              </div>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <label className={labelClassName}>Buying price (₹)</label>
-                  <input type="number" min="0" step="0.01" className={inputClassName} value={form.buying_price} onChange={(event) => setForm({ ...form, buying_price: event.target.value })} required/>
-                </div>
-                <div>
-                  <label className={labelClassName}>Selling price (₹)</label>
-                  <input type="number" min="0" step="0.01" className={inputClassName} value={form.selling_price} onChange={(event) => setForm({ ...form, selling_price: event.target.value })} required/>
-                </div>
-              </div>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+
+                {/* Margin preview */}
+                {form.buying_price && form.selling_price && (
+                  <div className="flex items-center justify-between rounded-xl border border-[#2b3040] bg-[#0c0d12] px-4 py-2.5 text-xs">
+                    <span className="text-[#9ca9bc]">Margin per unit</span>
+                    <span className={`font-semibold ${
+                      Number(form.selling_price) - Number(form.buying_price) >= 0 ? 'text-[#19c875]' : 'text-[#ee665c]'
+                    }`}>
+                      ₹{(Number(form.selling_price) - Number(form.buying_price)).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                    </span>
+                  </div>
+                )}
+
+                {/* Row 4: Stock quantity */}
                 <div>
                   <label className={labelClassName}>Stock quantity</label>
-                  <input type="number" min="0" step="0.01" className={inputClassName} value={form.stock_qty} onChange={(event) => setForm({ ...form, stock_qty: event.target.value })} required/>
+                  <input type="number" min="0" step="0.01" className={inputClassName} placeholder="0" value={form.stock_qty} onChange={(e) => setForm({ ...form, stock_qty: e.target.value })} required />
                 </div>
-                <div>
-                  <label className={labelClassName}>Unit</label>
-                  <input className={inputClassName} value={form.unit} onChange={(event) => setForm({ ...form, unit: event.target.value })} required/>
+
+                {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
+
+                <div className="flex justify-end gap-3 border-t border-[#24252c] pt-4">
+                  <button type="button" onClick={() => setOpen(false)} className="rounded-xl border border-[#353743] px-4 py-2.5 text-sm text-[#d3cfc9] hover:bg-white/5">
+                    Cancel
+                  </button>
+                  <button type="submit" disabled={saving} className="rounded-xl bg-[#d4b063] px-4 py-2.5 text-sm font-semibold text-[#15120a] hover:brightness-110 disabled:opacity-50">
+                    {saving ? 'Saving…' : editing ? 'Save changes' : 'Add product'}
+                  </button>
                 </div>
-              </div>
-              {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
-              <div className="flex justify-end gap-3 border-t border-[#24252c] pt-4">
-                <button type="button" onClick={() => setOpen(false)} className="rounded-xl border border-[#353743] px-4 py-2.5 text-sm text-[#d3cfc9] hover:bg-white/5">
-                  Cancel
-                </button>
-                <button type="submit" disabled={saving} className="rounded-xl bg-[#d4b063] px-4 py-2.5 text-sm font-semibold text-[#15120a] hover:brightness-110 disabled:opacity-50">
-                  {saving ? 'Saving…' : editing ? 'Save changes' : 'Add product'}
-                </button>
-              </div>
-            </form>
+              </form>
+            </div>
           </section>
-        </div>)}
+        </div>
+      )}
 
       <SaleDialog open={saleOpen} onClose={() => setSaleOpen(false)} onSaved={load} initialProductId={saleProductId}/>
       <PurchaseDialog open={purchaseOpen} onClose={() => setPurchaseOpen(false)} onSaved={load} initialProductId={purchaseProductId}/>

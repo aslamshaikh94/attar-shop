@@ -2,30 +2,48 @@
 import { useEffect, useState } from 'react';
 import Layout from '@/components/Layout';
 import { PieChart, Users } from 'lucide-react';
+
+const DATE_FILTERS = ['Today', 'This Week', 'This Month', 'All'];
+
+function getDateRange(filter) {
+  const now = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  const fmt = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  if (filter === 'Today') { const t = fmt(now); return [t, t]; }
+  if (filter === 'This Week') {
+    const start = new Date(now); start.setDate(now.getDate() - now.getDay());
+    return [fmt(start), fmt(now)];
+  }
+  if (filter === 'This Month') {
+    return [`${now.getFullYear()}-${pad(now.getMonth() + 1)}-01`, fmt(now)];
+  }
+  return [null, null];
+}
 export default function Report() {
     const [data, setData] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
+    const [dateFilter, setDateFilter] = useState('All');
+    const [start, end] = getDateRange(dateFilter);
     async function load() {
         setLoading(true);
         setError('');
         try {
-            const response = await fetch('/api/report');
+            const params = start ? `?from=${start}&to=${end}` : '';
+            const response = await fetch(`/api/report${params}`);
             const result = await response.json();
-            if (!response.ok)
-                throw new Error(result.error || 'Failed to load report');
+            if (!response.ok) throw new Error(result.error || 'Failed to load report');
             setData(result);
-        }
-        catch (loadError) {
+        } catch (loadError) {
             setError(loadError instanceof Error ? loadError.message : 'Failed to load report');
-        }
-        finally {
+        } finally {
             setLoading(false);
         }
     }
     useEffect(() => {
         void load();
-    }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [dateFilter]);
     const partners = data?.partners || [];
     const movement = data?.movement || [];
     if (loading) {
@@ -42,6 +60,17 @@ export default function Report() {
             <p className="mt-1 text-sm text-[#aeb8c6]">View profits, partner share breakdown, and product movement.</p>
           </div>
           <PieChart className="h-8 w-8 text-[#d4b063]"/>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          {DATE_FILTERS.map((f) => (
+            <button key={f} type="button" onClick={() => setDateFilter(f)}
+              className={`rounded-full border px-3.5 py-1.5 text-xs transition ${
+                dateFilter === f
+                  ? 'border-[#d4b063] bg-[#d4b063] font-semibold text-[#15120a]'
+                  : 'border-[#30313b] bg-[#111218] text-[#aaa6a0] hover:border-[#d4b063]/50 hover:text-[#f4f0ea]'
+              }`}>{f}</button>
+          ))}
         </div>
 
         {error && <p className="text-sm text-red-400">{error}</p>}

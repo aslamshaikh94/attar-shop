@@ -1,18 +1,19 @@
 'use client';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
 import { createClient } from '@/lib/supabase/browser';
 import SaleDialog from '@/components/SaleDialog';
 import PurchaseDialog from '@/components/PurchaseDialog';
 import ExpenseDialog from '@/components/ExpenseDialog';
-import { LayoutDashboard, Package, ShoppingCart, CreditCard, FileText, Users, Database, ChevronDown, Menu, Plus, CircleDollarSign, LogOut, } from 'lucide-react';
+import { LayoutDashboard, Package, ShoppingCart, CreditCard, FileText, Users, Database, ChevronDown, Menu, Plus, CircleDollarSign, LogOut, Wallet } from 'lucide-react';
 const NAV = [
     { label: 'Dashboard', href: '/', icon: LayoutDashboard },
     { label: 'Products & Stock', href: '/products', icon: Package },
     { label: 'Sales', href: '/sales', icon: CreditCard },
     { label: 'Purchases', href: '/purchases', icon: ShoppingCart },
     { label: 'Expenses', href: '/expenses', icon: FileText },
+    { label: 'Cash Flow', href: '/cashflow', icon: Wallet },
     { label: 'Partners', href: '/drawings', icon: Users },
     { label: 'Backup & Restore', href: '/backup', icon: Database },
 ];
@@ -23,6 +24,13 @@ function LayoutContent({ children }) {
     const [purchaseDialogOpen, setPurchaseDialogOpen] = useState(false);
     const [expenseDialogOpen, setExpenseDialogOpen] = useState(false);
     const [signingOut, setSigningOut] = useState(false);
+    const [partners, setPartners] = useState([]);
+    useEffect(() => {
+        const supabase = createClient();
+        supabase.from('partners').select('name, role, share_percent').order('id').then(({ data }) => {
+            if (data) setPartners(data);
+        });
+    }, []);
     async function signOut() {
         setSigningOut(true);
         const supabase = createClient();
@@ -86,20 +94,17 @@ function LayoutContent({ children }) {
           <div className="mt-10 rounded-2xl border border-[#222d3c] bg-[#0a1828] p-4">
             <div className="mb-4 text-[10px] font-semibold uppercase tracking-[0.22em] text-[#bfa76d]">Profit Split</div>
             <div className="space-y-3">
-              {[
-            { name: 'Riyaz Shaikh', share: '50%' },
-            { name: 'Heena Shaikh', share: '50%' },
-        ].map((person, index) => (<div key={person.name} className="flex items-center justify-between rounded-xl border border-[#1d2a39] bg-[#0d1b2d] px-3 py-2.5">
+              {partners.map((person, index) => (
+                <div key={person.name} className="flex items-center justify-between rounded-xl border border-[#1d2a39] bg-[#0d1b2d] px-3 py-2.5">
                   <div className="flex items-center gap-2">
                     <div className={`flex h-7 w-7 items-center justify-center rounded-full text-[10px] font-bold ${index === 0 ? 'bg-[#d4b063] text-[#101828]' : 'bg-[#d8618e] text-[#fae9f0]'}`}>
                       {person.name.split(' ').map((n) => n[0]).join('')}
                     </div>
-                    <div>
-                      <div className="text-sm text-[#f3efe8]">{person.name}</div>
-                    </div>
+                    <div className="text-sm text-[#f3efe8]">{person.name}</div>
                   </div>
-                  <div className="text-xs font-medium text-[#cfe0ff]">{person.share}</div>
-                </div>))}
+                  <div className="text-xs font-medium text-[#cfe0ff]">{person.share_percent}%</div>
+                </div>
+              ))}
             </div>
           </div>
 
@@ -109,8 +114,8 @@ function LayoutContent({ children }) {
                 <CircleDollarSign className="h-4 w-4"/>
               </div>
               <div>
-                <div className="text-xs uppercase tracking-[0.2em] text-[#d9c07c]">Owner</div>
-                <div className="text-sm text-[#ecf3ff]">Riyaz Shaikh</div>
+                <div className="text-xs uppercase tracking-[0.2em] text-[#d9c07c]">{partners[0]?.role || 'Owner'}</div>
+                <div className="text-sm text-[#ecf3ff]">{partners[0]?.name || '—'}</div>
               </div>
             </div>
             <button type="button" title="Sign out" aria-label="Sign out" onClick={signOut} disabled={signingOut} className="rounded-md p-1 text-[#c9d2e6] transition hover:bg-white/5 hover:text-[#d4b063] disabled:opacity-50">

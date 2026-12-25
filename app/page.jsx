@@ -6,7 +6,7 @@ import Layout from '@/components/Layout';
 import PurchaseDialog from '@/components/PurchaseDialog';
 import SaleDialog from '@/components/SaleDialog';
 import ExpenseDialog from '@/components/ExpenseDialog';
-import { AlertTriangle, ArrowDownRight, ArrowUpRight, Gem, Package, Plus, ReceiptText, ShoppingCart, TrendingUp, } from 'lucide-react';
+import { AlertTriangle, ArrowDownRight, ArrowUpRight, Gem, Package, Plus, ReceiptText, RefreshCw, ShoppingCart, TrendingUp, Wallet } from 'lucide-react';
 const LOW_STOCK_THRESHOLD = 5;
 function currency(value) {
     return `₹${value.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
@@ -34,6 +34,7 @@ export default function DashboardPage() {
     const [expenses, setExpenses] = useState([]);
     const [partners, setPartners] = useState([]);
     const [drawings, setDrawings] = useState([]);
+    const [cashBalance, setCashBalance] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
     const [saleOpen, setSaleOpen] = useState(false);
@@ -47,7 +48,7 @@ export default function DashboardPage() {
             supabase.from('purchases').select('date, qty, total_price'),
             supabase.from('expenses').select('amount, date, category'),
             supabase.from('partners').select('*').order('id'),
-            supabase.from('partner_drawings').select('partner_id, amount'),
+            supabase.from('partner_drawings').select('partner_id, amount').order('created_at', { ascending: false }),
         ]);
         const failure = results.find((result) => result.error);
         if (failure?.error) {
@@ -61,6 +62,13 @@ export default function DashboardPage() {
             setPartners((results[4].data || []));
             setDrawings((results[5].data || []));
             setError('');
+            // cash balance
+            const totalIn = (results[1].data || []).reduce((s, sale) => s + Number(sale.total_price), 0);
+            const totalOut =
+                (results[2].data || []).reduce((s, p) => s + Number(p.total_price), 0) +
+                (results[3].data || []).reduce((s, e) => s + Number(e.amount), 0) +
+                (results[5].data || []).reduce((s, d) => s + Number(d.amount), 0);
+            setCashBalance(totalIn - totalOut);
         }
         setLoading(false);
     }, [supabase]);
@@ -158,6 +166,7 @@ export default function DashboardPage() {
         { title: 'Gross profit', value: currency(grossProfit), meta: `${totalSales ? (grossProfit / totalSales * 100).toFixed(1) : '0.0'}% margin`, icon: TrendingUp, iconBg: 'bg-[#53d796]/10 text-[#53d796]' },
         { title: 'Cost of goods sold', value: currency(costOfGoodsSold), meta: 'Captured cost × quantity sold', icon: ReceiptText, iconBg: 'bg-[#c1d7ff]/10 text-[#c1d7ff]' },
         { title: 'Purchases', value: currency(totalPurchases), meta: 'Stock bought in period', icon: Package, iconBg: 'bg-[#f4a6ba]/10 text-[#f4a6ba]' },
+        { title: 'Cash balance', value: cashBalance !== null ? currency(cashBalance) : '—', meta: 'Collected − reinvested − expenses − drawings', icon: Wallet, iconBg: cashBalance !== null && cashBalance < 0 ? 'bg-[#f07878]/10 text-[#f07878]' : 'bg-[#19c875]/10 text-[#19c875]', href: '/cashflow' },
     ];
     if (loading) {
         return (<Layout>
@@ -179,7 +188,7 @@ export default function DashboardPage() {
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {statCards.map((stat) => {
             const Icon = stat.icon;
-            return (<div key={stat.title} className="rounded-2xl border border-[#222936] bg-[#111318] p-5">
+            const card = (<div key={stat.title} className="rounded-2xl border border-[#222936] bg-[#111318] p-5">
                 <div className="mb-4 flex items-center justify-between">
                   <div className={`flex h-9 w-9 items-center justify-center rounded-xl ${stat.iconBg}`}><Icon className="h-4 w-4"/></div>
                   <span className="text-[#757b84]"><ArrowUpRight className="h-4 w-4"/></span>
@@ -188,6 +197,7 @@ export default function DashboardPage() {
                 <div className="mt-3 text-[1.55rem] font-semibold tracking-[-0.04em] text-[#f5f3ef]">{stat.value}</div>
                 <div className="mt-1.5 text-xs text-[#9ca9bc]">{stat.meta}</div>
               </div>);
+            return stat.href ? <Link key={stat.title} href={stat.href}>{card}</Link> : card;
         })}
         </div>
 

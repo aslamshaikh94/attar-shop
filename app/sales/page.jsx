@@ -3,7 +3,24 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createClient } from '@/lib/supabase/browser';
 import Layout from '@/components/Layout';
 import SaleDialog from '@/components/SaleDialog';
-import { CreditCard, Gem, Search, ShoppingBag, Trash2, TrendingUp } from 'lucide-react';
+import { CreditCard, Edit3, Gem, Search, ShoppingBag, Trash2, TrendingUp } from 'lucide-react';
+
+const DATE_FILTERS = ['Today', 'This Week', 'This Month', 'All'];
+
+function getDateRange(filter) {
+  const now = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  const fmt = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  if (filter === 'Today') { const t = fmt(now); return [t, t]; }
+  if (filter === 'This Week') {
+    const start = new Date(now); start.setDate(now.getDate() - now.getDay());
+    return [fmt(start), fmt(now)];
+  }
+  if (filter === 'This Month') {
+    return [`${now.getFullYear()}-${pad(now.getMonth() + 1)}-01`, fmt(now)];
+  }
+  return [null, null];
+}
 function currency(value) {
     return `₹${value.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 }
@@ -19,8 +36,10 @@ export default function Sales() {
     const [sales, setSales] = useState([]);
     const [loading, setLoading] = useState(true);
     const [saleOpen, setSaleOpen] = useState(false);
+    const [editingSale, setEditingSale] = useState(null);
     const [search, setSearch] = useState('');
     const [error, setError] = useState('');
+    const [confirmDeleteId, setConfirmDeleteId] = useState(null);
     const load = useCallback(async () => {
         const { data, error: loadError } = await supabase
             .from('sales')
@@ -44,22 +63,24 @@ export default function Sales() {
         window.addEventListener('ledger:data-changed', refresh);
         return () => window.removeEventListener('ledger:data-changed', refresh);
     }, [load]);
-    const periodSales = sales;
+    const [dateFilter, setDateFilter] = useState('All');
+    const [start, end] = getDateRange(dateFilter);
+    const periodSales = start ? sales.filter((s) => s.date >= start && s.date <= end) : sales;
     const revenue = periodSales.reduce((sum, sale) => sum + Number(sale.total_price), 0);
     const grossProfit = periodSales.reduce((sum, sale) => sum + Number(sale.total_price) - Number(sale.cost_price ?? sale.products?.buying_price ?? 0) * Number(sale.qty), 0);
     const unitsSold = periodSales.reduce((sum, sale) => sum + Number(sale.qty), 0);
     const filteredSales = periodSales.filter((sale) => `${sale.products?.name || ''} ${sale.customer || ''} ${sale.payment_method || 'Cash'}`
+
         .toLowerCase()
         .includes(search.toLowerCase()));
     async function removeSale(sale) {
-        if (!confirm(`Delete this sale of ${sale.products?.name || 'product'}? Stock will be returned.`))
-            return;
         const response = await fetch(`/api/sales?id=${sale.id}`, { method: 'DELETE' });
         const result = await response.json();
         if (!response.ok) {
             setError(result.error || 'Unable to delete sale');
             return;
         }
+        setConfirmDeleteId(null);
         await load();
     }
     if (loading) {
@@ -77,6 +98,17 @@ export default function Sales() {
           <button type="button" onClick={() => setSaleOpen(true)} className="inline-flex items-center gap-2 rounded-xl bg-[#d4b063] px-3 py-2 text-sm font-semibold text-[#101018] transition hover:brightness-110 sm:px-4 sm:py-2.5">
             <ShoppingBag className="h-4 w-4"/> New sale
           </button>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          {DATE_FILTERS.map((f) => (
+            <button key={f} type="button" onClick={() => setDateFilter(f)}
+              className={`rounded-full border px-3.5 py-1.5 text-xs transition ${
+                dateFilter === f
+                  ? 'border-[#d4b063] bg-[#d4b063] font-semibold text-[#15120a]'
+                  : 'border-[#30313b] bg-[#111218] text-[#aaa6a0] hover:border-[#d4b063]/50 hover:text-[#f4f0ea]'
+              }`}>{f}</button>
+          ))}
         </div>
 
         {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
@@ -122,7 +154,7 @@ export default function Sales() {
                   <th className="px-2 py-3 text-right font-medium">Total</th>
                   <th className="px-2 py-3 text-right font-medium">Profit</th>
                   <th className="px-2 py-3 font-medium">Mode</th>
-                  <th className="w-9 px-2 py-3"/>
+                  <th className="w-20 px-2 py-3"/>
                 </tr>
               </thead>
               <tbody>
@@ -147,9 +179,21 @@ export default function Sales() {
                         </span>
                       </td>
                       <td className="px-2 py-3 text-right">
-                        <button type="button" aria-label={`Delete sale for ${sale.products?.name || 'product'}`} onClick={() => void removeSale(sale)} className="rounded p-1 text-[#8c8c92] transition hover:bg-white/5 hover:text-[#ee665c]">
-                          <Trash2 className="h-4 w-4"/>
-                        </button>
+                        {confirmDeleteId === sale.id ? (
+                          <div className="flex items-center justify-end gap-1">
+                            <button type="button" onClick={() => void removeSale(sale)} className="rounded px-2 py-1 text-[10px] font-semibold text-[#ee665c] hover:bg-white/5">Delete</button>
+                            <button type="button" onClick={() => setConfirmDeleteId(null)} className="rounded px-2 py-1 text-[10px] text-[#9ca9bc] hover:bg-white/5">Cancel</button>
+                          </div>
+                        ) : (
+                          <div className="flex items-center justify-end gap-1">
+                            <button type="button" aria-label="Edit sale" onClick={() => { setEditingSale(sale); setSaleOpen(true); }} className="rounded p-1 text-[#8c8c92] transition hover:bg-white/5 hover:text-[#d4b063]">
+                              <Edit3 className="h-4 w-4"/>
+                            </button>
+                            <button type="button" aria-label="Delete sale" onClick={() => setConfirmDeleteId(sale.id)} className="rounded p-1 text-[#8c8c92] transition hover:bg-white/5 hover:text-[#ee665c]">
+                              <Trash2 className="h-4 w-4"/>
+                            </button>
+                          </div>
+                        )}
                       </td>
                     </tr>);
         })}
@@ -163,6 +207,6 @@ export default function Sales() {
           </div>
         </section>
       </div>
-      <SaleDialog open={saleOpen} onClose={() => setSaleOpen(false)} onSaved={load}/>
+      <SaleDialog open={saleOpen} onClose={() => { setSaleOpen(false); setEditingSale(null); }} onSaved={load} initialData={editingSale}/>
     </Layout>);
 }
